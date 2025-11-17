@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Orçamentos</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+body {
+    font-family: 'Inter', sans-serif;
+    background: #121212;
+    color: #e0e0e0;
+    margin:0;
+    padding:30px;
+}
+h1{text-align:center;margin-bottom:30px;color:#ffffff;}
+.container {
+    max-width:1100px;
+    margin:auto;
+    background:#1e1e2e;
+    padding:30px;
+    border-radius:15px;
+    box-shadow:0 8px 30px rgba(0,0,0,0.6);
+}
+.section-title {
+    font-size:20px;
+    font-weight:600;
+    margin:20px 0 12px;
+    color:#4a67ff;
+}
+input, select {
+    padding:10px;
+    border-radius:8px;
+    border:none;
+    background:#2c2c3c;
+    color:#fff;
+    flex:1;
+}
+input:focus, select:focus{outline:none;box-shadow:0 0 0 2px #4a67ff;}
+button {
+    padding:10px 18px;
+    border:none;
+    border-radius:8px;
+    cursor:pointer;
+    font-weight:600;
+    transition:0.2s;
+}
+button:hover{transform:translateY(-2px);}
+.btn-add{background:#4a67ff;color:#fff;}
+.btn-pdf{background:#0fa958;color:#fff;width:100%;padding:14px;font-size:18px;margin-top:15px;}
+table {width:100%;border-collapse:collapse;margin-top:10px;}
+th{background:#2c2c3c;padding:10px;text-align:left;}
+td{padding:8px;border-bottom:1px solid #3a3a4a;}
+td button{background:#ff4d4f;padding:4px 8px;color:#fff;border:none;border-radius:4px;cursor:pointer;}
+#historyList{margin-top:15px;max-height:200px;overflow-y:auto;}
+.history-item{padding:10px;margin-bottom:6px;background:#2c2c3c;border-radius:8px;cursor:pointer;}
+.history-item:hover{background:#4a4aff;}
+#previewArea{display:none;background:#1e1e2e;color:#e0e0e0;padding:20px;margin-top:15px;border-radius:10px;}
+.row{display:flex;gap:10px;margin-bottom:10px;}
+</style>
+</head>
+<body>
+
+<h1>Orçamentos</h1>
+<div class="container">
+    <div class="section-title">Dados do Cliente</div>
+    <div class="row">
+        <input id="nomeCliente" placeholder="Nome do Cliente">
+        <input id="cpfCliente" placeholder="CPF">
+        <input id="enderecoCliente" placeholder="Endereço">
+    </div>
+
+    <div class="section-title">Produtos/Serviços Cadastrados</div>
+    <div class="row">
+        <input id="newItemDesc" placeholder="Descrição">
+        <input id="newItemPrice" type="number" placeholder="Preço">
+        <button class="btn-add" onclick="addProduct()">Cadastrar</button>
+    </div>
+    <div class="row">
+        <select id="selectProduct"></select>
+        <input id="productQty" type="number" placeholder="Qtd">
+        <button class="btn-add" onclick="addSelectedProduct()">Adicionar ao Orçamento</button>
+    </div>
+
+    <div class="section-title">Itens do Orçamento</div>
+    <table id="itemsTable">
+        <thead>
+            <tr><th>Descrição</th><th>Qtd</th><th>Unit.</th><th>Total</th><th>Ações</th></tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+
+    <button class="btn-pdf" onclick="generatePDF()">Gerar PDF</button>
+
+    <div class="section-title">Histórico de Orçamentos</div>
+    <div id="historyList">Nenhum orçamento salvo</div>
+
+    <div id="previewArea"></div>
+</div>
+
+<script>
+let products = JSON.parse(localStorage.getItem("products")) || [];
+let items = [];
+
+function updateProductSelect(){
+    const select = document.getElementById("selectProduct");
+    select.innerHTML = '<option value="">Selecione um produto</option>';
+    products.forEach((p,idx)=> select.innerHTML += `<option value="${idx}">${p.desc} - R$ ${p.price}</option>`);
+}
+function addProduct(){
+    const desc = document.getElementById("newItemDesc").value.trim();
+    const price = parseFloat(document.getElementById("newItemPrice").value).toFixed(2);
+    if(!desc || !price){alert("Preencha todos os campos"); return;}
+    products.push({desc,price});
+    localStorage.setItem("products",JSON.stringify(products));
+    document.getElementById("newItemDesc").value="";
+    document.getElementById("newItemPrice").value="";
+    updateProductSelect();
+}
+
+function addSelectedProduct(){
+    const sel = document.getElementById("selectProduct");
+    const idx = sel.value;
+    const qty = parseFloat(document.getElementById("productQty").value);
+    if(idx === "" || !qty){alert("Selecione um produto e informe a quantidade"); return;}
+    const p = products[idx];
+    items.push({desc:p.desc,qty,unit:p.price,total:(qty*p.price).toFixed(2)});
+    renderItems();
+    document.getElementById("productQty").value="";
+}
+
+function renderItems(){
+    const tbody = document.querySelector("#itemsTable tbody");
+    tbody.innerHTML="";
+    items.forEach((i,idx)=>{
+        tbody.innerHTML += `<tr>
+            <td>${i.desc}</td><td>${i.qty}</td><td>${i.unit}</td><td>${i.total}</td>
+            <td><button onclick="removeItem(${idx})">Remover</button></td>
+        </tr>`;
+    });
+}
+
+function removeItem(idx){items.splice(idx,1); renderItems();}
+
+function generatePDF(){
+    const nome = document.getElementById("nomeCliente").value;
+    const cpf = document.getElementById("cpfCliente").value;
+    const endereco = document.getElementById("enderecoCliente").value;
+    if(!nome){alert("Informe o nome do cliente"); return;}
+    let total = 0;
+    const itemRows = items.map(i=>{total+=parseFloat(i.total); return `<tr><td>${i.desc}</td><td>${i.qty}</td><td>${i.unit}</td><td>${i.total}</td></tr>`;}).join("");
+    const preview = document.getElementById("previewArea");
+    preview.style.display="block";
+    preview.innerHTML=`<h2 style="text-align:center;">ORÇAMENTO</h2>
+    <p><strong>Cliente:</strong> ${nome}</p>
+    <p><strong>CPF:</strong> ${cpf}</p>
+    <p><strong>Endereço:</strong> ${endereco}</p>
+    <table border="1" style="width:100%;border-collapse:collapse;margin-top:10px;">
+    <tr><th>Descrição</th><th>Qtd</th><th>Unit.</th><th>Total</th></tr>
+    ${itemRows}</table>
+    <h3 style="text-align:right;">Total: R$ ${total.toFixed(2)}</h3>`;
+
+    html2canvas(preview,{scale:3}).then(canvas=>{
+        const img = canvas.toDataURL("image/png");
+        const pdf = new window.jspdf.jsPDF("p","mm","a4");
+        const imgWidth = 190;
+        const imgHeight = canvas.height*imgWidth/canvas.width;
+        pdf.addImage(img,"PNG",10,10,imgWidth,imgHeight);
+        pdf.save(`Orcamento_${nome.replace(/\s/g,"_")}.pdf`);
+    });
+
+    saveToHistory(nome,total.toFixed(2));
+}
+
+function saveToHistory(nome,total){
+    const hist = JSON.parse(localStorage.getItem("orcamentos")) || [];
+    hist.push({numero:hist.length+1,cliente:nome,data:new Date().toLocaleDateString(),total});
+    localStorage.setItem("orcamentos",JSON.stringify(hist));
+    loadHistory();
+}
+
+function loadHistory(){
+    const hist = JSON.parse(localStorage.getItem("orcamentos")) || [];
+    const box = document.getElementById("historyList");
+    if(hist.length===0){box.innerHTML="Nenhum orçamento salvo";return;}
+    box.innerHTML = hist.map((h,i)=>`<div class="history-item" onclick="alert('Orçamento #${h.numero}\\nCliente: ${h.cliente}\\nData: ${h.data}\\nTotal: R$ ${h.total}')">
+    #${h.numero} - ${h.cliente} • ${h.data} • R$ ${h.total}</div>`).join("");
+}
+
+updateProductSelect();
+loadHistory();
+</script>
+
+</body>
+</html>
