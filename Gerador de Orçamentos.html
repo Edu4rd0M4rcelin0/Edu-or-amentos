@@ -1,0 +1,583 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Gerador de Orçamentos</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: no computador, formulário à esquerda e folha do orçamento fixa à direita.
+   No celular, uma coluna por vez, com barra inferior (total, alternar, copiar). */
+:root {
+  --bg: #f1f4f5;
+  --panel: #ffffff;
+  --fg: #16232b;
+  --muted: #5d6e78;
+  --line: #d9e0e4;
+  --accent: #0b6b63;
+  --accent-fg: #ffffff;
+  --danger: #b3261e;
+  --paper: #ffffff;
+  --paper-fg: #16232b;
+  --paper-muted: #566873;
+  --paper-line: #dfe6e9;
+  --paper-accent: #0b6b63;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-num: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1a1f; --panel: #16252b; --fg: #e6eef1; --muted: #93a6af; --line: #2a3d45;
+    --accent: #4fc3b6; --accent-fg: #07201d; --danger: #f2877f; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1a1f; --panel: #16252b; --fg: #e6eef1; --muted: #93a6af; --line: #2a3d45;
+  --accent: #4fc3b6; --accent-fg: #07201d; --danger: #f2877f; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.5;
+  padding-block: 20px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1200px; margin: 0 auto; }
+button, select, input, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Topo */
+.top { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+h1 { font-size: 1.45rem; line-height: 1.2; margin: 0; font-weight: 600; text-wrap: balance; }
+.status { color: var(--muted); font-size: 0.82rem; margin: 2px 0 0; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 8px 14px; cursor: pointer; font-weight: 500; white-space: nowrap; }
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn.ghost { background: transparent; color: var(--muted); }
+
+/* Colunas */
+.grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.col-sheet { position: sticky; top: 16px; max-height: calc(100dvh - 32px); overflow-y: auto; border-radius: 4px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 18px; min-width: 0; }
+.panel h2 { font-size: 0.74rem; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); margin: 0 0 14px; font-weight: 600; }
+.fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.fields .full { grid-column: 1 / -1; }
+label { display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem; color: var(--muted); min-width: 0; }
+input, select, textarea { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; width: 100%; min-width: 0; color: var(--fg); }
+input:hover, select:hover, textarea:hover { border-color: var(--muted); }
+textarea { resize: vertical; min-height: 76px; }
+input[type="number"] { font-family: var(--font-num); }
+.hint { font-size: 0.78rem; color: var(--muted); margin: 10px 0 0; }
+
+/* Itens em formato de tabela */
+.items { display: flex; flex-direction: column; gap: 8px; }
+.ihead, .item { display: grid; grid-template-columns: minmax(0, 1fr) 84px 124px 116px 36px; gap: 8px; align-items: center; }
+.ihead { font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 600; padding-bottom: 2px; }
+.ihead .r, .lt { text-align: right; }
+.lt { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: 0.88rem; }
+.del { height: 36px; border: 1px solid var(--line); background: transparent; border-radius: 6px; cursor: pointer; color: var(--muted); font-size: 1.1rem; line-height: 1; }
+.del:hover { border-color: var(--danger); color: var(--danger); }
+.add { margin-top: 12px; }
+.lb { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Folha do orçamento */
+.sheet { background: var(--paper); color: var(--paper-fg); border-radius: 4px; padding: 34px 34px 30px; border-top: 6px solid var(--paper-accent); box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 10px 28px rgba(0,0,0,.10); min-width: 0; }
+.s-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 20px; align-items: flex-start; }
+.emp { font-weight: 600; font-size: 1.2rem; line-height: 1.25; overflow-wrap: anywhere; }
+.meta { font-size: 0.8rem; color: var(--paper-muted); overflow-wrap: anywhere; }
+.s-title { text-align: right; }
+.kicker { font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--paper-accent); font-weight: 600; }
+.s-num { font-family: var(--font-num); font-size: 1.15rem; font-weight: 500; }
+.s-info { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 16px; margin: 22px 0 18px; padding: 14px 0; border-top: 1px solid var(--paper-line); border-bottom: 1px solid var(--paper-line); }
+.s-info > div { min-width: 0; overflow-wrap: anywhere; font-size: 0.9rem; }
+.lbl { font-size: 0.68rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--paper-accent); font-weight: 600; margin-bottom: 2px; }
+.tablewrap { overflow-x: auto; }
+.sheet table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+.sheet th { text-align: left; font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--paper-muted); padding: 6px; border-bottom: 2px solid var(--paper-line); font-weight: 600; }
+.sheet td { padding: 9px 6px; border-bottom: 1px solid var(--paper-line); vertical-align: top; }
+.sheet .r { text-align: right; font-family: var(--font-num); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sheet th.r { font-family: var(--font-body); }
+.sheet td.d { overflow-wrap: anywhere; min-width: 130px; }
+.empty { color: var(--paper-muted); font-style: italic; padding: 16px 6px; }
+.totals { margin: 16px 0 0 auto; width: min(100%, 320px); font-size: 0.88rem; }
+.totals > div { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
+.totals .v { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.grand { margin-top: 8px; padding: 10px 14px !important; background: var(--paper-accent); color: #fff; border-radius: 4px; align-items: baseline; }
+.grand span:first-child { font-size: 0.74rem; letter-spacing: 0.12em; text-transform: uppercase; font-weight: 600; }
+.grand .v { font-size: 1.25rem; font-weight: 500; }
+.foot { margin-top: 20px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; font-size: 0.82rem; color: var(--paper-fg); }
+.foot > div { overflow-wrap: anywhere; white-space: pre-line; min-width: 0; }
+.sign { margin-top: 44px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; font-size: 0.78rem; color: var(--paper-muted); }
+.sign div { border-top: 1px solid var(--paper-fg); padding-top: 6px; overflow-wrap: anywhere; }
+
+/* Barra inferior (celular) e aviso */
+.dock { display: none; }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); background: var(--fg); color: var(--bg); padding: 9px 16px; border-radius: 6px; font-size: 0.85rem; opacity: 0; pointer-events: none; transition: opacity .2s; max-width: calc(100vw - 32px); text-align: center; z-index: 30; }
+.toast.show { opacity: 1; }
+.copybox { position: fixed; left: -9999px; top: 0; }
+
+@media (max-width: 900px) {
+  body { padding-block: 16px 96px; }
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  .col-sheet { position: static; max-height: none; overflow: visible; }
+  body[data-view="edit"] .col-sheet { display: none; }
+  body[data-view="view"] .col-form { display: none; }
+  .hide-m { display: none; }
+  .dock {
+    display: flex; align-items: center; gap: 8px; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+    background: var(--panel); border-top: 1px solid var(--line);
+    padding: 10px max(16px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  }
+  .dock-total { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+  .dock-total span { font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+  .dock-total strong { font-family: var(--font-num); font-size: 1.05rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+  .toast { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (max-width: 640px) {
+  .fields { grid-template-columns: minmax(0, 1fr); }
+  .ihead { display: none; }
+  .items { gap: 14px; }
+  .item { grid-template-columns: 84px minmax(0, 1fr) 36px; grid-template-areas: "d d x" "q v v" "t t t"; row-gap: 8px; align-items: end; padding-bottom: 14px; border-bottom: 1px dashed var(--line); }
+  .item:last-child { border-bottom: 0; padding-bottom: 0; }
+  .c-d { grid-area: d; } .c-q { grid-area: q; } .c-v { grid-area: v; } .c-t { grid-area: t; } .c-x { grid-area: x; }
+  .lb { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
+  .lt::before { content: "Total da linha: "; color: var(--muted); font-family: var(--font-body); }
+  .sheet { padding: 22px 16px 22px; }
+  .s-title { text-align: left; }
+  .s-info, .foot, .sign { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Gerador de Orçamentos</h1>
+      <p class="status" id="saveState">Os dados ficam salvos neste navegador.</p>
+    </div>
+    <div class="actions">
+      <button class="btn primary hide-m" id="btnPdf" type="button">Baixar PDF</button>
+      <button class="btn hide-m" id="btnCopy" type="button">Copiar orçamento</button>
+      <button class="btn" id="btnNew" type="button">Novo orçamento</button>
+      <button class="btn ghost" id="btnReset" type="button">Restaurar exemplo</button>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div class="col col-form">
+      <section class="panel">
+        <h2>Cliente</h2>
+        <div class="fields">
+          <label class="full">Nome do cliente<input id="cliente" data-k="cliente" type="text"></label>
+          <label>CNPJ ou CPF<input id="clienteDoc" data-k="clienteDoc" type="text"></label>
+          <label>Telefone ou e-mail<input id="clienteContato" data-k="clienteContato" type="text"></label>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Itens</h2>
+        <div class="items" id="items"></div>
+        <button class="btn add" id="btnAdd" type="button">+ Adicionar item</button>
+        <p class="hint">Dica: no computador, Enter pula para o mesmo campo do próximo item e cria uma linha nova se for o último.</p>
+      </section>
+
+      <section class="panel">
+        <h2>Valores e condições</h2>
+        <div class="fields">
+          <label>Data de emissão<input id="data" data-k="data" type="date"></label>
+          <label class="full">Observações<textarea id="obs" data-k="obs"></textarea></label>
+        </div>
+      </section>
+    </div>
+
+    <div class="col col-sheet">
+      <div class="sheet" id="sheet" aria-live="polite"></div>
+    </div>
+  </div>
+</div>
+
+<div class="dock">
+  <div class="dock-total"><span>Total</span><strong id="dockTotal">R$ 0,00</strong></div>
+  <button class="btn" id="btnView" type="button">Prévia</button>
+  <button class="btn primary" id="btnPdf2" type="button">PDF</button>
+  <button class="btn" id="btnCopy2" type="button">Copiar</button>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<textarea class="copybox" id="copybox" aria-hidden="true" tabindex="-1"></textarea>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+(function () {
+  var KEY = 'gerador-orcamentos-v1';
+  var brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+  var num = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 });
+  var $ = function (id) { return document.getElementById(id); };
+  var EMPRESA = { nome: 'Edu IT Support' };
+  var PAGAMENTO = 'Pix, cartão e dinheiro';
+
+  function hoje() {
+    var d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function exemplo() {
+    return {
+      cliente: 'Ana Beatriz Lima',
+      clienteDoc: '123.456.789-00',
+      clienteContato: '(81) 98888-1111',
+      numero: new Date().getFullYear() + '-001',
+      data: hoje(),
+      obs: 'Atendimento presencial em até 2 dias úteis após a aprovação.\nPeças e licenças de software não incluídas.',
+      itens: [
+        { d: 'Manutenção preventiva de computadores', q: 6, v: 120 },
+        { d: 'Configuração de rede Wi-Fi e roteador', q: 1, v: 350 },
+        { d: 'Suporte técnico remoto (hora)', q: 4, v: 90 }
+      ]
+    };
+  }
+  /* Numeração automática: AAAA-001, AAAA-002... Reinicia a cada ano. */
+  function proximoNumero(n) {
+    var ano = new Date().getFullYear();
+    var m = /^(\d{4})-(\d+)$/.exec(n || '');
+    if (!m || +m[1] !== ano) return ano + '-001';
+    return ano + '-' + String(parseInt(m[2], 10) + 1).padStart(3, '0');
+  }
+  function vazio() {
+    return {
+      cliente: '', clienteDoc: '', clienteContato: '',
+      numero: proximoNumero(S.numero), data: hoje(),
+      obs: '',
+      itens: [{ d: '', q: 1, v: '' }]
+    };
+  }
+
+  var S;
+  try { var raw = localStorage.getItem(KEY); S = raw ? JSON.parse(raw) : null; } catch (e) { S = null; }
+  if (!S || !Array.isArray(S.itens) || !S.itens.length) S = exemplo();
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function n(v) { var x = parseFloat(v); return isFinite(x) ? x : 0; }
+
+  function calc() {
+    var sub = 0;
+    S.itens.forEach(function (it) { sub += n(it.q) * n(it.v); });
+    return { sub: sub, total: sub };
+  }
+  function fmtData(iso, add) {
+    var p = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    if (!p) return '—';
+    return new Date(+p[1], +p[2] - 1, +p[3] + (add || 0)).toLocaleDateString('pt-BR');
+  }
+
+  function bindFields() {
+    document.querySelectorAll('[data-k]').forEach(function (el) { el.value = S[el.getAttribute('data-k')]; });
+  }
+
+  function renderItems() {
+    $('items').innerHTML =
+      '<div class="ihead" aria-hidden="true"><span>Descrição</span><span>Qtd.</span><span class="r">Valor unit. (R$)</span><span class="r">Total</span><span></span></div>' +
+      S.itens.map(function (it, i) {
+        return '<div class="item" data-i="' + i + '">' +
+          '<label class="c-d"><span class="lb">Descrição</span><input type="text" id="it-d-' + i + '" data-f="d" placeholder="Ex.: Instalação de chuveiro" value="' + esc(it.d) + '"></label>' +
+          '<label class="c-q"><span class="lb">Qtd.</span><input type="number" id="it-q-' + i + '" data-f="q" min="0" step="any" inputmode="decimal" value="' + esc(it.q) + '"></label>' +
+          '<label class="c-v"><span class="lb">Valor unit. (R$)</span><input type="number" id="it-v-' + i + '" data-f="v" min="0" step="0.01" inputmode="decimal" placeholder="0,00" value="' + esc(it.v) + '"></label>' +
+          '<div class="c-t lt" id="lt-' + i + '">' + brl.format(n(it.q) * n(it.v)) + '</div>' +
+          '<button class="del c-x" type="button" data-del="' + i + '" aria-label="Remover item ' + (i + 1) + '">×</button>' +
+          '</div>';
+      }).join('');
+  }
+
+  function renderSheet() {
+    var c = calc();
+    var rows = S.itens.filter(function (it) { return it.d || n(it.v) || n(it.q); }).map(function (it) {
+      return '<tr><td class="d">' + esc(it.d || 'Item sem descrição') + '</td><td class="r">' + num.format(n(it.q)) + '</td><td class="r">' + brl.format(n(it.v)) + '</td><td class="r">' + brl.format(n(it.q) * n(it.v)) + '</td></tr>';
+    }).join('');
+    var h = '';
+    h += '<div class="s-head"><div><div class="emp">' + esc(EMPRESA.nome) + '</div></div>' +
+      '<div class="s-title"><div class="kicker">Orçamento</div><div class="s-num">Nº ' + esc(S.numero || '—') + '</div></div></div>';
+    h += '<div class="s-info"><div><div class="lbl">Cliente</div><div>' + esc(S.cliente || 'Nome do cliente') + '</div>' +
+      (S.clienteDoc ? '<div class="meta">' + esc(S.clienteDoc) + '</div>' : '') +
+      (S.clienteContato ? '<div class="meta">' + esc(S.clienteContato) + '</div>' : '') + '</div>' +
+      '<div><div class="lbl">Emissão</div>' + esc(fmtData(S.data)) + '</div></div>';
+    h += '<div class="tablewrap"><table><thead><tr><th>Descrição</th><th class="r">Qtd.</th><th class="r">Unitário</th><th class="r">Total</th></tr></thead><tbody>' +
+      (rows || '<tr><td class="empty" colspan="4">Adicione itens para vê-los aqui.</td></tr>') + '</tbody></table></div>';
+    h += '<div class="totals">';
+    h += '<div class="grand"><span>Total</span><span class="v">' + brl.format(c.total) + '</span></div></div>';
+    {
+      h += '<div class="foot">' +
+        '<div><div class="lbl">Formas de pagamento</div>' + esc(PAGAMENTO) + '</div>' +
+        (S.obs ? '<div><div class="lbl">Observações</div>' + esc(S.obs) + '</div>' : '') + '</div>';
+    }
+    h += '<div class="sign"><div>' + esc(EMPRESA.nome) + '</div><div>De acordo: ' + esc(S.cliente || 'Cliente') + '</div></div>';
+    $('sheet').innerHTML = h;
+    $('dockTotal').textContent = brl.format(c.total);
+  }
+
+  function texto() {
+    var c = calc();
+    var L = [];
+    L.push(EMPRESA.nome.toUpperCase());
+    L.push('');
+    L.push('ORÇAMENTO Nº ' + S.numero);
+    L.push('Emitido em ' + fmtData(S.data));
+    L.push('');
+    L.push('Cliente: ' + (S.cliente || '—'));
+    if (S.clienteDoc) L.push('Documento: ' + S.clienteDoc);
+    if (S.clienteContato) L.push('Contato: ' + S.clienteContato);
+    L.push('');
+    L.push('ITENS');
+    S.itens.forEach(function (it, i) {
+      if (!(it.d || n(it.v) || n(it.q))) return;
+      L.push((i + 1) + '. ' + (it.d || 'Item sem descrição') + ' — ' + num.format(n(it.q)) + ' × ' + brl.format(n(it.v)) + ' = ' + brl.format(n(it.q) * n(it.v)));
+    });
+    L.push('');
+    L.push('TOTAL: ' + brl.format(c.total));
+    L.push(''); L.push('Formas de pagamento: ' + PAGAMENTO);
+    if (S.obs) { L.push(''); L.push('Observações:'); L.push(S.obs); }
+    return L.join('\n');
+  }
+
+  var toastTimer;
+  function toast(msg) {
+    var t = $('toast');
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove('show'); }, 2400);
+  }
+
+  function copiar() {
+    var txt = texto();
+    function fallback() {
+      var box = $('copybox');
+      box.value = txt; box.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      toast(ok ? 'Orçamento copiado.' : 'Não foi possível copiar. Selecione o texto da folha e copie.');
+    }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(function () { toast('Orçamento copiado.'); }, fallback);
+      } else { fallback(); }
+    } catch (e) { fallback(); }
+  }
+
+  /* Atualização leve: a folha redesenha no máximo uma vez por quadro e o salvamento espera o usuário parar de digitar. */
+  var rafId = 0, saveTimer;
+  function save() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(S));
+      var d = new Date();
+      $('saveState').textContent = 'Salvo neste navegador às ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + '.';
+    } catch (e) {
+      $('saveState').textContent = 'Não foi possível salvar neste navegador. Use Copiar orçamento para guardar o texto.';
+    }
+  }
+  function refresh() {
+    if (!rafId) rafId = requestAnimationFrame(function () { rafId = 0; renderSheet(); });
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(save, 300);
+  }
+
+  function setView(v) {
+    document.body.setAttribute('data-view', v);
+    $('btnView').textContent = v === 'edit' ? 'Prévia' : 'Editar';
+    try { window.scrollTo(0, 0); } catch (e) {}
+  }
+
+  document.addEventListener('input', function (e) {
+    var el = e.target;
+    var k = el.getAttribute && el.getAttribute('data-k');
+    if (k) { S[k] = el.value; refresh(); return; }
+    var f = el.getAttribute && el.getAttribute('data-f');
+    if (f) {
+      var i = +el.closest('.item').getAttribute('data-i');
+      S.itens[i][f] = el.value;
+      $('lt-' + i).textContent = brl.format(n(S.itens[i].q) * n(S.itens[i].v));
+      refresh();
+    }
+  });
+  document.addEventListener('change', function (e) {
+    var k = e.target.getAttribute && e.target.getAttribute('data-k');
+    if (k) { S[k] = e.target.value; refresh(); }
+  });
+  $('items').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-del]');
+    if (!b) return;
+    S.itens.splice(+b.getAttribute('data-del'), 1);
+    if (!S.itens.length) S.itens.push({ d: '', q: 1, v: '' });
+    renderItems(); refresh();
+  });
+  $('items').addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return;
+    var f = e.target.getAttribute && e.target.getAttribute('data-f');
+    if (!f) return;
+    e.preventDefault();
+    var i = +e.target.closest('.item').getAttribute('data-i');
+    var next = $('it-' + f + '-' + (i + 1));
+    if (!next) {
+      S.itens.push({ d: '', q: 1, v: '' });
+      renderItems(); refresh();
+      next = $('it-' + f + '-' + (S.itens.length - 1));
+    }
+    if (next) next.focus();
+  });
+  $('btnAdd').addEventListener('click', function () {
+    S.itens.push({ d: '', q: 1, v: '' });
+    renderItems(); refresh();
+    var last = $('it-d-' + (S.itens.length - 1));
+    if (last) last.focus();
+  });
+  var downloads = null;
+  try { window.claude.use('downloads').then(function (d) { downloads = d; }, function () {}); } catch (e) {}
+
+  function slug(s) {
+    return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  }
+
+  /* Plano B: sem o recurso de downloads (página aberta fora do Claude), tenta um download comum. */
+  function baixarDireto(nome, blob) {
+    try {
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url; a.download = nome;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+      toast('Se o download não começar, abra o orçamento pelo Claude e tente de novo.');
+    } catch (e) {
+      toast('Não foi possível salvar o PDF aqui. Abra o orçamento pelo Claude.');
+    }
+  }
+
+  /* PDF A4 desenhado direto com texto (selecionável), com quebra de página automática. */
+  function gerarPDF() {
+    try { gerarPDFInterno(); }
+    catch (e) { toast('Erro ao montar o PDF: ' + (e && e.message ? e.message : e)); }
+  }
+
+  function gerarPDFInterno() {
+    var lib = window.jspdf && window.jspdf.jsPDF;
+    if (!lib) { toast('O gerador de PDF não carregou. Recarregue a página e tente de novo.'); return; }
+    var c = calc();
+    var doc = new lib({ unit: 'mm', format: 'a4' });
+    var W = 210, M = 18, R = W - M, BOTTOM = 270;
+    var ACC = [11, 107, 99], INK = [22, 35, 43], MUT = [86, 104, 115], LINE = [223, 230, 233];
+    var y = 20;
+    function tc(a) { doc.setTextColor(a[0], a[1], a[2]); }
+    function dc(a) { doc.setDrawColor(a[0], a[1], a[2]); }
+    function money(v) { return brl.format(v).replace(/ /g, ' '); }
+    function label(t, x, yy, align) { doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); tc(ACC); doc.text(t.toUpperCase(), x, yy, { align: align || 'left' }); }
+    function novaPagina() { doc.addPage(); y = 20; }
+    function cabecalhoTabela() {
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); tc(MUT);
+      doc.text('DESCRIÇÃO', M, y);
+      doc.text('QTD.', 128, y, { align: 'right' });
+      doc.text('UNITÁRIO', 160, y, { align: 'right' });
+      doc.text('TOTAL', R, y, { align: 'right' });
+      y += 2.5; dc(LINE); doc.setLineWidth(0.6); doc.line(M, y, R, y); y += 6;
+    }
+    function bloco(titulo, texto) {
+      var lines = doc.splitTextToSize(texto, W - 2 * M);
+      if (y + 6 + lines.length * 4.5 > BOTTOM) novaPagina();
+      label(titulo, M, y); y += 5;
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); tc(INK);
+      doc.text(lines, M, y); y += lines.length * 4.5 + 5;
+    }
+
+    // Faixa e cabeçalho
+    doc.setFillColor(ACC[0], ACC[1], ACC[2]); doc.rect(0, 0, W, 5, 'F');
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(17); tc(INK); doc.text(EMPRESA.nome, M, y);
+    label('Orçamento', R, y - 5, 'right');
+    doc.setFont('courier', 'normal'); doc.setFontSize(13); tc(INK); doc.text('Nº ' + (S.numero || ''), R, y + 1, { align: 'right' });
+    y += 8; dc(LINE); doc.setLineWidth(0.3); doc.line(M, y, R, y); y += 8;
+
+    // Cliente e data
+    label('Cliente', M, y); label('Emissão', R, y, 'right'); y += 5.5;
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(11); tc(INK);
+    var nome = doc.splitTextToSize(S.cliente || 'Nome do cliente', 115);
+    doc.text(nome, M, y); doc.text(fmtData(S.data), R, y, { align: 'right' });
+    y += (nome.length - 1) * 5;
+    doc.setFontSize(9); tc(MUT);
+    if (S.clienteDoc) { y += 4.5; doc.text(S.clienteDoc, M, y); }
+    if (S.clienteContato) { y += 4.5; doc.text(S.clienteContato, M, y); }
+    y += 7; dc(LINE); doc.setLineWidth(0.3); doc.line(M, y, R, y); y += 9;
+
+    // Itens
+    cabecalhoTabela();
+    var itens = S.itens.filter(function (it) { return it.d || n(it.v) || n(it.q); });
+    if (!itens.length) { doc.setFont('helvetica', 'italic'); doc.setFontSize(10); tc(MUT); doc.text('Nenhum item adicionado.', M, y); y += 8; }
+    itens.forEach(function (it) {
+      var lines = doc.splitTextToSize(it.d || 'Item sem descrição', 95);
+      var h = lines.length * 4.6;
+      if (y + h > BOTTOM) { novaPagina(); cabecalhoTabela(); }
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(10); tc(INK);
+      doc.text(lines, M, y);
+      doc.setFont('courier', 'normal'); doc.setFontSize(9.5);
+      doc.text(num.format(n(it.q)), 128, y, { align: 'right' });
+      doc.text(money(n(it.v)), 160, y, { align: 'right' });
+      doc.text(money(n(it.q) * n(it.v)), R, y, { align: 'right' });
+      y += h + 1.5; dc(LINE); doc.setLineWidth(0.2); doc.line(M, y, R, y); y += 5;
+    });
+
+    // Total
+    if (y + 16 > BOTTOM) novaPagina();
+    y += 3;
+    doc.setFillColor(ACC[0], ACC[1], ACC[2]); doc.roundedRect(R - 80, y, 80, 12, 1, 1, 'F');
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(255, 255, 255); doc.text('TOTAL', R - 76, y + 7.5);
+    doc.setFont('courier', 'bold'); doc.setFontSize(13); doc.text(money(c.total), R - 4, y + 8, { align: 'right' });
+    y += 24;
+
+    // Pagamento e observações
+    bloco('Formas de pagamento', PAGAMENTO);
+    if (S.obs) bloco('Observações', S.obs);
+
+    // Assinaturas
+    if (y + 30 > BOTTOM) novaPagina();
+    y += 18; dc(INK); doc.setLineWidth(0.3);
+    doc.line(M, y, M + 75, y); doc.line(R - 75, y, R, y);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); tc(MUT);
+    doc.text(EMPRESA.nome, M, y + 5);
+    doc.text('De acordo: ' + (S.cliente || 'Cliente'), R - 75, y + 5);
+
+    // Rodapé em todas as páginas
+    var total = doc.internal.getNumberOfPages();
+    for (var p = 1; p <= total; p++) {
+      doc.setPage(p); doc.setFont('helvetica', 'normal'); doc.setFontSize(8); tc(MUT);
+      doc.text(EMPRESA.nome + ' · Orçamento Nº ' + (S.numero || ''), M, 288);
+      doc.text('Página ' + p + ' de ' + total, R, 288, { align: 'right' });
+    }
+
+    var arquivo = 'Orcamento-' + slug(S.numero) + (slug(S.cliente) ? '-' + slug(S.cliente) : '') + '.pdf';
+    if (!downloads) { baixarDireto(arquivo, doc.output('blob')); return; }
+    downloads.save({ filename: arquivo, data: doc.output('arraybuffer') }).then(function () {
+      toast('PDF pronto.');
+    }, function (err) {
+      var code = err && err.code;
+      if (code === 'declined') toast('Download cancelado.');
+      else if (code === 'host_unavailable') toast('Abra a página em um navegador ou computador para salvar o PDF.');
+      else toast('Não foi possível salvar o PDF (' + (code || 'erro') + ').');
+    });
+  }
+
+  $('btnPdf').addEventListener('click', gerarPDF);
+  $('btnPdf2').addEventListener('click', gerarPDF);
+  $('btnCopy').addEventListener('click', copiar);
+  $('btnCopy2').addEventListener('click', copiar);
+  $('btnView').addEventListener('click', function () {
+    setView(document.body.getAttribute('data-view') === 'edit' ? 'view' : 'edit');
+  });
+  $('btnNew').addEventListener('click', function () {
+    S = vazio(); bindFields(); renderItems(); renderSheet(); save(); setView('edit');
+    toast('Orçamento Nº ' + S.numero + ' criado.');
+  });
+  $('btnReset').addEventListener('click', function () {
+    var atual = S.numero;
+    S = exemplo(); S.numero = atual;
+    bindFields(); renderItems(); renderSheet(); save(); setView('edit');
+    toast('Exemplo restaurado.');
+  });
+
+  document.body.setAttribute('data-view', 'edit');
+  bindFields(); renderItems(); renderSheet();
+})();
+</script>
+
+</body></html>
